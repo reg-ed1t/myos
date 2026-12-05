@@ -46,5 +46,6 @@ extern volatile uint8_t mouse_buttons;
 
 void init_mouse(void);
 void mouse_handler(void);
+uint8_t take_mouse_press_events(void);
 
 #endif

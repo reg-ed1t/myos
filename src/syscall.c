@@ -5,6 +5,7 @@
 #include "heap.h"
 #include "user.h"
 #include "io.h"
+#include "vmm.h"
 
 #define MAX_FDS 8
 
@@ -38,6 +39,28 @@ static void free_fd(int fd)
     }
 }
 
+void close_all_fds(void)
+{
+    for (int i = 0; i < MAX_FDS; i++)
+        free_fd(i);
+}
+
+// Copy a file name out of user memory, 0 if it is unmapped or too long
+static int copy_user_name(char* dst, uint32_t src)
+{
+    for (uint32_t i = 0; i <= FS_NAME_MAX; i++) {
+        if (!user_range_ok(src + i, 1, 0))
+            return 0;
+
+        dst[i] = ((const char*)src)[i];
+
+        if (dst[i] == '\0')
+            return 1;
+    }
+
+    return 0;
+}
+
 static uint32_t sys_write_char(uint32_t c)
 {
     char s[2] = { (char)c, 0 };
@@ -47,6 +70,9 @@ static uint32_t sys_write_char(uint32_t c)
 
 static uint32_t sys_write(uint32_t ptr, uint32_t len)
 {
+    if (!user_range_ok(ptr, len, 0))
+        return (uint32_t)FS_ERR_BAD_ARG;
+
     const char* s = (const char*)ptr;
     for (uint32_t i = 0; i < len; i++) {
         char t[2] = { s[i], 0 };
@@ -59,10 +85,7 @@ static uint32_t sys_exit(uint32_t code)
 {
     (void)code;
 
-    for (int i = 0; i < MAX_FDS; i++) {
-        free_fd(i);
-    }
-
+    close_all_fds();
     leave_user_mode();
     print_serial("exiting ring3");
 
@@ -71,7 +94,10 @@ static uint32_t sys_exit(uint32_t code)
 
 static uint32_t sys_open(uint32_t name_ptr)
 {
-    const char* name = (const char*)name_ptr;
+    char name[FS_NAME_MAX + 1];
+
+    if (!copy_user_name(name, name_ptr))
+        return (uint32_t)FS_ERR_BAD_ARG;
 
     int r = fs_create(name);
     if (r != FS_OK && r != FS_ERR_EXISTS)
@@ -86,7 +112,7 @@ static uint32_t sys_open(uint32_t name_ptr)
 
 static uint32_t sys_read(uint32_t fd, uint32_t buf, uint32_t len)
 {
-    if (fd >= MAX_FDS || !fd_table[fd].used)
+    if (fd >= MAX_FDS || !fd_table[fd].used || !user_range_ok(buf, len, 1))
         return (uint32_t)FS_ERR_BAD_ARG;
 
     int n = fs_read(fd_table[fd].name, fd_table[fd].offset, (void*)buf, len);
@@ -98,7 +124,7 @@ static uint32_t sys_read(uint32_t fd, uint32_t buf, uint32_t len)
 
 static uint32_t sys_write_file(uint32_t fd, uint32_t buf, uint32_t len)
 {
-    if (fd >= MAX_FDS || !fd_table[fd].used)
+    if (fd >= MAX_FDS || !fd_table[fd].used || !user_range_ok(buf, len, 0))
         return (uint32_t)FS_ERR_BAD_ARG;
 
     int r = fs_write(fd_table[fd].name, (const void*)buf, len);

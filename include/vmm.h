@@ -28,7 +28,7 @@
 
 #define RECURSIVE_PD_INDEX  1023
 
-//Index extraction helpers.
+//Index extraction helpers
 #define PAGE_DIRECTORY_INDEX(x) (((x) >> 22) & 0x3FF)
 #define PAGE_TABLE_INDEX(x) (((x) >> 12) & 0x3FF)
 #define PAGE_ALIGN(x) ((x) & ~0xFFFU)
@@ -41,5 +41,6 @@ int init_vmm(void);
 int map_page(void* phys_addr, void* virt_addr, uint32_t flags);
 
 int unmap_page(void* virt_addr);
+int user_range_ok(uint32_t addr, uint32_t len, int write);
 
 #endif

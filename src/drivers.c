@@ -7,12 +7,12 @@ volatile char command_buffer[COMMAND_BUFFER_SIZE];
 volatile uint8_t command_ready = 0;
 volatile uint32_t timer_ticks = 0;
 const char scancode_to_ascii[] = {
-    0,  27, '1', '2', '3', '4', '5', '6', '7', '8',	// 0x00 - 0x09
-  '9', '0', '-', '=', '\b', '\t', 'q', 'w', 'e', 'r',	// 0x0A - 0x13
-  't', 'y', 'u', 'i', 'o', 'p', '[', ']', '\n',    0,	// 0x14 - 0x1D
-  'a', 's', 'd', 'f', 'g', 'h', 'j', 'k', 'l', ';',	// 0x1E - 0x27
- '\'', '`',   0, '\\', 'z', 'x', 'c', 'v', 'b', 'n',	// 0x28 - 0x31
-  'm', ',', '.', '/',   0, '*',   0, ' ',   0,   0	// 0x32 - 0x3B
+        0,  27, '1', '2', '3', '4', '5', '6', '7', '8',	// 0x00 - 0x09
+        '9', '0', '-', '=', '\b', '\t', 'q', 'w', 'e', 'r',	// 0x0A - 0x13
+        't', 'y', 'u', 'i', 'o', 'p', '[', ']', '\n',    0,	// 0x14 - 0x1D
+        'a', 's', 'd', 'f', 'g', 'h', 'j', 'k', 'l', ';',	// 0x1E - 0x27
+        '\'', '`',   0, '\\', 'z', 'x', 'c', 'v', 'b', 'n',	// 0x28 - 0x31
+        'm', ',', '.', '/',   0, '*',   0, ' ',   0,   0	// 0x32 - 0x3B
 };
 
 void init_timer(uint32_t frequency) {
@@ -28,7 +28,7 @@ void init_timer(uint32_t frequency) {
 
 void timer_handler(void) {
     timer_ticks++;
-    
+
     if (timer_ticks % 100 == 0) {
         debug_put('T', 79); //debug: every 100 ticks
         if (timer_ticks % 30 == 0) {
@@ -42,10 +42,10 @@ void timer_handler(void) {
 }
 
 void sleep(uint32_t ticks) {
-	uint32_t start = timer_ticks;
-	while ((uint32_t)(timer_ticks - start) < ticks){
+    uint32_t start = timer_ticks;
+    while ((uint32_t)(timer_ticks - start) < ticks){
         sti();
-		hlt();
+        hlt();
         cli();
     }
     sti();
@@ -62,30 +62,30 @@ void keyboard_handler(void) {
     if (scancode < sizeof(scancode_to_ascii)) {
         char ascii = scancode_to_ascii[scancode];
 
-		if (ascii == '\n') {
+        if (ascii == '\n') {
             command_buffer[command_len] = '\0';
-            
+
             new_line();
             command_ready = 1;
-			
+
         } else if (ascii == '\b') {
             if (command_len > 0) {
                 command_len--;
                 sym = sym - 2;
-                
+
                 video_memory[sym] = ' ';
                 video_memory[1 + sym] = (VGA_C_BLUE << 4) | VGA_C_WHITE;
                 update_cursor(sym / 2);
             }
-		} else if (ascii != 0) {
+        } else if (ascii != 0) {
             //store commands
             if (command_len < COMMAND_BUFFER_SIZE - 1) {
                 command_buffer[command_len++] = ascii;
-                
+
                 if (sym >= 4000) {
                     scroll();
                 }
-                
+
                 video_memory[sym] = ascii;
                 video_memory[sym + 1] = (VGA_C_BLUE << 4) | VGA_C_WHITE;
                 sym += 2;
@@ -134,10 +134,10 @@ void read_rtc(void) {
     }
 
     //convert to 24h format
-    if (!(register_b & 0x02)) {                 // 12-hour mode
+    if (!(register_b & 0x02)) {
         uint8_t pm  = rtc_hour & 0x80;
-        uint8_t h12 = rtc_hour & 0x7F;           // 1-12
-        if (h12 == 12) h12 = 0;                  // 12 -> 0 base
+        uint8_t h12 = rtc_hour & 0x7F;
+        if (h12 == 12) h12 = 0;
         rtc_hour = h12 + (pm ? 12 : 0);
     }
 
@@ -186,6 +186,20 @@ void reboot(void)
 int32_t volatile mouse_x = 0;
 int32_t volatile mouse_y = 0;
 uint8_t volatile mouse_buttons = 0;
+static volatile uint8_t mouse_press_events = 0;
+static uint8_t previous_mouse_buttons = 0;
+
+uint8_t take_mouse_press_events(void)
+{
+    uint8_t events;
+
+    cli();
+    events = mouse_press_events;
+    mouse_press_events = 0;
+    sti();
+
+    return events;
+}
 
 static void mouse_wait(uint8_t type) {
     uint32_t timeout = 100000;
@@ -222,7 +236,7 @@ void init_mouse(void) {
     outb(PS2_COMMAND_PORT, 0x20);
     mouse_wait(0);
     status = (inb(PS2_DATA_PORT) | 2);
-    
+
     mouse_wait(1);
     outb(PS2_COMMAND_PORT, 0x60);
     mouse_wait(1);
@@ -230,7 +244,7 @@ void init_mouse(void) {
 
     mouse_write(0xF6);
     mouse_read();
-    
+
     mouse_write(0xF4);
     mouse_read();
 }
@@ -238,9 +252,10 @@ void init_mouse(void) {
 uint8_t mouse_cycle = 0;
 uint8_t mouse_packet[3];
 
-void mouse_handler(void) {
+void mouse_handler(void)
+{
     uint8_t status = inb(PS2_STATUS_PORT);
-    
+
     if (!(status & 0x20)) {
         outb(0x20, 0x20);
         outb(0xA0, 0x20);
@@ -252,25 +267,38 @@ void mouse_handler(void) {
     if (mouse_cycle == 3) {
         mouse_cycle = 0;
 
-        if ((mouse_packet[0] & 0x08) == 0) {
+        if (!(mouse_packet[0] & 0x08)) {
             outb(0x20, 0x20);
             outb(0xA0, 0x20);
             return;
         }
 
         mouse_buttons = mouse_packet[0] & 0x07;
+
+        mouse_press_events |= mouse_buttons & (uint8_t)~previous_mouse_buttons;
+
+        previous_mouse_buttons = mouse_buttons;
+
         int32_t offset_x = mouse_packet[1];
         int32_t offset_y = mouse_packet[2];
 
-        if (mouse_packet[0] & 0x10) offset_x |= 0xFFFFFF00;
-        if (mouse_packet[0] & 0x20) offset_y |= 0xFFFFFF00;
+        if (mouse_packet[0] & 0x10) {
+            offset_x |= 0xFFFFFF00;
+        }
+
+        if (mouse_packet[0] & 0x20) {
+            offset_y |= 0xFFFFFF00;
+        }
 
         mouse_x += offset_x;
         mouse_y -= offset_y;
 
-        if (mouse_buttons & 1) print_serial("left mouse button clicked\n");
-        if (mouse_buttons & 2) print_serial("right mouse button clicked\n");
-        if (mouse_buttons & 4) print_serial("middle mouse button clicked\n");
+        if (mouse_press_events & 1)
+            print_serial("left mouse button clicked\n");
+        if (mouse_press_events & 2)
+            print_serial("right mouse button clicked\n");
+        if (mouse_press_events & 4)
+            print_serial("middle mouse button clicked\n");
     }
 
     outb(0x20, 0x20);

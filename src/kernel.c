@@ -484,14 +484,37 @@ void kernel_main(uint32_t multiboot_magic, uint32_t multiboot_info_addr)
     sti();
 
     // Infinite kernel execution loop
-    while(1) {
+    while (1) {
         if (command_ready) {
-            set_cell_color(old_grid_x, old_grid_y, (VGA_C_BLUE << 4) | VGA_C_WHITE);
-            process_command(command_buffer);
-            new_line();
-            command_len = 0;
-            command_ready = 0;
+            char command[COMMAND_BUFFER_SIZE];
+            uint32_t i = 0;
+
+            cli();
+
+            if (command_ready) {
+                while (i < COMMAND_BUFFER_SIZE - 1 &&
+                       command_buffer[i] != '\0') {
+                    command[i] = command_buffer[i];
+                    i++;
+                }
+
+                command[i] = '\0';
+
+                command_len = 0;
+                command_ready = 0;
+
+                sti();
+
+                set_cell_color(old_grid_x, old_grid_y,
+                               (VGA_C_BLUE << 4) | VGA_C_WHITE);
+
+                process_command(command);
+                new_line();
+            } else {
+                sti();
+            }
         }
+
         update_mouse_pointer();
         hlt();
     }

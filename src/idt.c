@@ -1,5 +1,7 @@
 #include "idt.h"
 #include "vga.h"
+#include "user.h"
+#include "syscall.h"
 #include "io.h"
 
 struct IDT_entry idt[256];
@@ -98,6 +100,16 @@ void exception_handler(struct registers* regs)
 {
     cli();
 
+    // A user program caused it: kill only the program and go back to the shell
+    if ((regs->cs & 3) == 3) {
+        kprint("\nProgram crashed: ");
+        kprint(regs->int_no < 32 ? exception_names[regs->int_no] : "Unknown");
+        kprint(" at ");
+        kprint_hex(regs->eip);
+        close_all_fds();
+        leave_user_mode();
+    }
+
     clear();
 
     kprint("========== CPU EXCEPTION ==========\n\n");
@@ -193,22 +205,20 @@ void setup_idt(void)
         set_gate(i, dummy_isr);
     }
 
-    static void (* const exceptions[])(void) = {
-        exception_0,  exception_1,  exception_2,  exception_3,  exception_4,
-        exception_5,  exception_6,  exception_7,  exception_8,  exception_9,
-        exception_10, exception_11, exception_12, exception_13, exception_14,
-        exception_15, exception_16, exception_17, exception_18, exception_19
+    static void (* const exceptions[32])(void) = {
+            exception_0, exception_1, exception_2, exception_3,
+            exception_4, exception_5, exception_6, exception_7,
+            exception_8, exception_9, exception_10, exception_11,
+            exception_12, exception_13, exception_14, exception_15,
+            exception_16, exception_17, exception_18, exception_19,
+            exception_20, exception_21, dummy_isr, dummy_isr,
+            dummy_isr, dummy_isr, dummy_isr, dummy_isr,
+            exception_28, exception_29, exception_30, dummy_isr
     };
 
-    for (uint32_t i = 0; i < sizeof(exceptions) / sizeof(exceptions[0]); i++) {
+    for (uint32_t i = 0; i < 32; i++) {
         set_gate(i, exceptions[i]);
     }
-    
-    set_gate(20, exception_20);
-    set_gate(21, exception_21);
-    set_gate(28, exception_28);
-    set_gate(29, exception_29);
-    set_gate(30, exception_30);
 
     for (int i = 0x20; i <= 0x27; i++) {
         set_gate(i, default_master_irq);
@@ -233,10 +243,7 @@ void setup_idt(void)
     struct {
         uint16_t limit;
         uint32_t base;
-    } __attribute__((packed)) idtr = {
-        sizeof(idt) - 1,
-        (uint32_t)idt
-    };
+    } __attribute__((packed)) idtr = {sizeof(idt) - 1, (uint32_t)idt};
 
     __asm__ __volatile__("lidt %0": : "m"(idtr));
     print_serial("idt done\n");

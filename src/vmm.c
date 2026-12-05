@@ -33,12 +33,12 @@ int init_vmm(void) {
         if (!(pd[pd_idx] & PAGE_PRESENT)) {
             void* new_pt_phys = pmm_alloc_block();
 
-			if (!new_pt_phys) {
-				kprint("VMM: out of physical memory\n");
-				return 0;
-			}
+            if (!new_pt_phys) {
+                kprint("VMM: out of physical memory\n");
+                return 0;
+            }
 
-			uint32_t* pt_ptr = (uint32_t*)new_pt_phys;
+            uint32_t* pt_ptr = (uint32_t*)new_pt_phys;
             for(int k = 0; k < 1024; k++) pt_ptr[k] = 0;
 
             pd[pd_idx] = ((uint32_t)new_pt_phys) | PAGE_PRESENT | PAGE_RW | PAGE_USER;
@@ -176,6 +176,33 @@ int unmap_page(void* virt_addr)
 
     //Return the now-unused page table to the PMM
     pmm_free_block((void*)pt_phys);
+
+    return 1;
+}
+
+// 1 if every page of addr, addr + len is user space, mapped, and usable by ring 3
+int user_range_ok(uint32_t addr, uint32_t len, int write)
+{
+    if (len == 0)
+        return 1;
+
+    if (addr < USER_SPACE_START || addr >= USER_SPACE_END || len > USER_SPACE_END - addr)
+        return 0;
+
+    uint32_t* pd = (uint32_t*)VMM_PAGE_DIR_BASE;
+    uint32_t need = PAGE_PRESENT | PAGE_USER | (write ? PAGE_RW : 0);
+
+    for (uint32_t page = PAGE_ALIGN(addr); page < addr + len; page += 4096) {
+        uint32_t pd_idx = PAGE_DIRECTORY_INDEX(page);
+
+        if ((pd[pd_idx] & need) != need)
+            return 0;
+
+        uint32_t* pt = (uint32_t*)(VMM_PAGE_TABLE_BASE + pd_idx * 4096);
+
+        if ((pt[PAGE_TABLE_INDEX(page)] & need) != need)
+            return 0;
+    }
 
     return 1;
 }

@@ -228,34 +228,17 @@ int pmm_init_multiboot(
     pmm_deinit_region(0, 0x100000);
 
     if (kernel_end > kernel_start) {
-        pmm_deinit_region(
-                kernel_start,
-                kernel_end - kernel_start
-        );
+        pmm_deinit_region(kernel_start,kernel_end - kernel_start);
     }
 
-    pmm_deinit_region(
-            bitmap_start,
-            bitmap_end - bitmap_start
-    );
+    pmm_deinit_region(bitmap_start,bitmap_end - bitmap_start);
 
-    pmm_deinit_region(
-            (uint32_t)mbi,
-            sizeof(multiboot_info_t)
-    );
+    pmm_deinit_region((uint32_t)mbi,sizeof(multiboot_info_t));
 
-    pmm_deinit_region(
-            mbi->mmap_addr,
-            mbi->mmap_length
-    );
+    pmm_deinit_region(mbi->mmap_addr,mbi->mmap_length);
 
-    if (mbi->mods_count != 0 &&
-        mbi->mods_addr != 0) {
-
-        pmm_deinit_region(
-                mbi->mods_addr,
-                mbi->mods_count * 16
-        );
+    if (mbi->mods_count != 0 && mbi->mods_addr != 0) {
+        pmm_deinit_region(mbi->mods_addr,mbi->mods_count * 16);
     }
 
     return 1;
